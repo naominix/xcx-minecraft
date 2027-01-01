@@ -63,18 +63,22 @@ const en = {
     'mcwssMinecraft.setHeading': 'set heading to [DEGREES] degrees',
     'mcwssMinecraft.setVerticalHeading': 'set vertical heading to [DEGREES] degrees',
     'mcwssMinecraft.turtleSetPos': 'move turtle to x:[X] y:[Y] z:[Z]',
+    'mcwssMinecraft.turtleSetPosCoords': 'move turtle to coordinates [COORDS]',
     'mcwssMinecraft.penDown': 'pen down',
     'mcwssMinecraft.penUp': 'pen up',
     'mcwssMinecraft.setPenBlock': 'set pen block to [BLOCK]',
     'mcwssMinecraft.setBlock': 'place a block at x:[X] y:[Y] z:[Z]',
+    'mcwssMinecraft.setBlockCoords': 'place a block at coordinates [COORDS]',
     'mcwssMinecraft.mark1': 'set cuboid corner 1 to the turtle',
     'mcwssMinecraft.fillTo': 'fill to corner 2 (the turtle) with [BLOCK]',
     'mcwssMinecraft.setPos': 'move player to x:[X] y:[Y] z:[Z]',
+    'mcwssMinecraft.setPosCoords': 'move player to coordinates [COORDS]',
     'mcwssMinecraft.chat': 'send [TEXT] to chat',
     'mcwssMinecraft.wait': 'wait until drawing finishes',
     'mcwssMinecraft.drawSphere': 'draw a sphere of radius [R] at the turtle with [BLOCK]',
     'mcwssMinecraft.drawCircle': 'draw a circle of radius [R] at the turtle with [BLOCK]',
     'mcwssMinecraft.drawLine': 'draw a line from the turtle to x:[X] y:[Y] z:[Z] with [BLOCK]',
+    'mcwssMinecraft.drawLineCoords': 'draw a line from the turtle to coordinates [COORDS] with [BLOCK]',
     'mcwssMinecraft.addPoint': 'remember the turtle as a face vertex',
     'mcwssMinecraft.clearPoints': 'clear all remembered vertices',
     'mcwssMinecraft.drawFace': 'draw a face through the remembered vertices with [BLOCK] (fill [FILL])',
@@ -97,18 +101,22 @@ const ja = {
     'mcwssMinecraft.setHeading': '向きを [DEGREES] 度にする',
     'mcwssMinecraft.setVerticalHeading': '上下の向きを [DEGREES] 度にする',
     'mcwssMinecraft.turtleSetPos': 'タートルを x:[X] y:[Y] z:[Z] へ移動',
+    'mcwssMinecraft.turtleSetPosCoords': 'タートルを座標 [COORDS] へ移動',
     'mcwssMinecraft.penDown': 'ペンを下ろす',
     'mcwssMinecraft.penUp': 'ペンを上げる',
     'mcwssMinecraft.setPenBlock': 'ペンのブロックを [BLOCK] にする',
     'mcwssMinecraft.setBlock': 'x:[X] y:[Y] z:[Z] にブロックを置く',
+    'mcwssMinecraft.setBlockCoords': '座標 [COORDS] にブロックを置く',
     'mcwssMinecraft.mark1': '直方体の角1をタートルの場所にする',
     'mcwssMinecraft.fillTo': '角2（タートルの場所）まで [BLOCK] で埋める',
     'mcwssMinecraft.setPos': 'プレイヤーを x:[X] y:[Y] z:[Z] へ移動',
+    'mcwssMinecraft.setPosCoords': 'プレイヤーを座標 [COORDS] へ移動',
     'mcwssMinecraft.chat': 'チャットに [TEXT] と送る',
     'mcwssMinecraft.wait': '描き終わるまで待つ',
     'mcwssMinecraft.drawSphere': 'タートルの場所に半径 [R] の球を [BLOCK] で描く',
     'mcwssMinecraft.drawCircle': 'タートルの場所に半径 [R] の円を [BLOCK] で描く',
     'mcwssMinecraft.drawLine': 'タートルの場所から x:[X] y:[Y] z:[Z] まで線を [BLOCK] で引く',
+    'mcwssMinecraft.drawLineCoords': 'タートルの場所から座標 [COORDS] まで線を [BLOCK] で引く',
     'mcwssMinecraft.addPoint': '頂点をタートルの場所に覚える',
     'mcwssMinecraft.clearPoints': '頂点を全部消す',
     'mcwssMinecraft.drawFace': '覚えた頂点の面を [BLOCK] で描く（塗りつぶし [FILL]）',
@@ -329,6 +337,25 @@ const num = value => {
     return n;
 };
 
+// Coordinates copied from Minecraft arrive as one space-separated
+// string ("123 64 -456"), sometimes as a /tp command with yaw and
+// pitch appended. Extract the numbers and take the first three as
+// x y z, floored to block coordinates. Relative coordinates (~ ^)
+// have no meaning here, so reject them instead of silently
+// treating them as absolute.
+const parseCoords = value => {
+    const text = String(value);
+    if (/[~^]/.test(text)) {
+        throw new Error(`mcwss-microbit: relative coordinates are not supported: ${value}`);
+    }
+    const found = text.match(/-?\d+(?:\.\d+)?/g);
+    if (!found || found.length < 3) {
+        throw new Error(`mcwss-microbit: coordinates need x y z: ${value}`);
+    }
+    const [x, y, z] = found.slice(0, 3).map(n => Math.floor(Number(n)));
+    return {x, y, z};
+};
+
 // Pixel art palette: the 16 wool colours the app's drawImage op
 // maps palette indices 0-f to (pixelArtWoolKeys in the app's
 // pixelart.go). Keep the order in sync with that table; the RGB
@@ -494,6 +521,10 @@ class McwssMinecraftBlocks {
             menu: 'blockMenu',
             defaultValue: 'stone'
         });
+        const coordsArg = () => ({
+            type: 'string',
+            defaultValue: '0 1 0'
+        });
         return {
             id: EXTENSION_ID,
             name: translate('entry.name', 'マイクラ'),
@@ -561,6 +592,12 @@ class McwssMinecraftBlocks {
                     arguments: posArgs()
                 },
                 {
+                    opcode: 'turtleSetPosCoords',
+                    blockType: 'command',
+                    text: translate('turtleSetPosCoords', 'タートルを座標 [COORDS] へ移動'),
+                    arguments: {COORDS: coordsArg()}
+                },
+                {
                     opcode: 'penDown',
                     blockType: 'command',
                     text: translate('penDown', 'ペンを下ろす'),
@@ -585,6 +622,12 @@ class McwssMinecraftBlocks {
                     arguments: posArgs()
                 },
                 {
+                    opcode: 'setBlockCoords',
+                    blockType: 'command',
+                    text: translate('setBlockCoords', '座標 [COORDS] にブロックを置く'),
+                    arguments: {COORDS: coordsArg()}
+                },
+                {
                     opcode: 'mark1',
                     blockType: 'command',
                     text: translate('mark1', '直方体の角1をタートルの場所にする'),
@@ -601,6 +644,12 @@ class McwssMinecraftBlocks {
                     blockType: 'command',
                     text: translate('setPos', 'プレイヤーを x:[X] y:[Y] z:[Z] へ移動'),
                     arguments: posArgs()
+                },
+                {
+                    opcode: 'setPosCoords',
+                    blockType: 'command',
+                    text: translate('setPosCoords', 'プレイヤーを座標 [COORDS] へ移動'),
+                    arguments: {COORDS: coordsArg()}
                 },
                 {
                     opcode: 'chat',
@@ -631,6 +680,12 @@ class McwssMinecraftBlocks {
                     blockType: 'command',
                     text: translate('drawLine', 'タートルの場所から x:[X] y:[Y] z:[Z] まで線を [BLOCK] で引く'),
                     arguments: Object.assign(posArgs(), {BLOCK: blockArg()})
+                },
+                {
+                    opcode: 'drawLineCoords',
+                    blockType: 'command',
+                    text: translate('drawLineCoords', 'タートルの場所から座標 [COORDS] まで線を [BLOCK] で引く'),
+                    arguments: {COORDS: coordsArg(), BLOCK: blockArg()}
                 },
                 {
                     opcode: 'addPoint',
@@ -741,6 +796,10 @@ class McwssMinecraftBlocks {
         return sendOp('turtle.setPos', {x: num(args.X), y: num(args.Y), z: num(args.Z)});
     }
 
+    turtleSetPosCoords(args) {
+        return sendOp('turtle.setPos', parseCoords(args.COORDS));
+    }
+
     penDown() {
         return sendOp('turtle.penDown');
     }
@@ -757,6 +816,10 @@ class McwssMinecraftBlocks {
         return sendOp('setBlock', {x: num(args.X), y: num(args.Y), z: num(args.Z)});
     }
 
+    setBlockCoords(args) {
+        return sendOp('setBlock', parseCoords(args.COORDS));
+    }
+
     mark1() {
         return sendOp('setBlocks.mark1');
     }
@@ -767,6 +830,10 @@ class McwssMinecraftBlocks {
 
     setPos(args) {
         return sendOp('setPos', {x: num(args.X), y: num(args.Y), z: num(args.Z)});
+    }
+
+    setPosCoords(args) {
+        return sendOp('setPos', parseCoords(args.COORDS));
     }
 
     chat(args) {
@@ -787,6 +854,10 @@ class McwssMinecraftBlocks {
 
     drawLine(args) {
         return sendOp('stuff.drawLine', {x: num(args.X), y: num(args.Y), z: num(args.Z), block: String(args.BLOCK)});
+    }
+
+    drawLineCoords(args) {
+        return sendOp('stuff.drawLine', Object.assign(parseCoords(args.COORDS), {block: String(args.BLOCK)}));
     }
 
     addPoint() {
